@@ -4,6 +4,7 @@ string (STRIP "${VOX_VERSION}" VOX_VERSION)
 
 set (CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "macOS mínimo")
 set (CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Binario universal en macOS")
+set (CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")      # Windows: nada que instalar aparte
 if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set (CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
@@ -25,7 +26,7 @@ set (SMTG_ENABLE_VST3_HOSTING_EXAMPLES OFF CACHE BOOL "" FORCE)
 set (SMTG_ENABLE_VSTGUI_SUPPORT OFF CACHE BOOL "" FORCE)             # VSTGUI se añade abajo, sin su parte de ejemplos
 set (SMTG_CREATE_PLUGIN_LINK OFF CACHE BOOL "" FORCE)
 set (SMTG_RUN_VST_VALIDATOR ${VOX_VALIDATE} CACHE BOOL "" FORCE)
-set (SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)                       # Windows: sin instalar Visual C++ aparte
+set (SMTG_USE_STATIC_CRT ON CACHE BOOL "" FORCE)
 set (SMTG_ENABLE_AUV2_BUILDS OFF CACHE BOOL "" FORCE)
 if (VST3_SDK_DIR STREQUAL "")
     include (FetchContent)
