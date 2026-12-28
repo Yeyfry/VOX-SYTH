@@ -94,6 +94,17 @@ void testAnalysis()
         check (key == c.key, "  tonalidad", key);
     }
     check (worstSeconds < 6, "Tarda poco", fix (worstSeconds, 2) + " s para 45 s de musica");
+    {   // bucles exportados: exactos, con cola de reverb y con el relleno que añade el MP3 al principio
+        signals::BeatSpec b;  b.seg = { { C (2, Q::min7), 4 }, { C (10, Q::maj7), 4 }, { C (7, Q::min7), 4 }, { C (9, Q::dom7), 4 } };  std::string bad;
+        for (double bpm : { 94.0, 102.0, 128.0 }) for (double tail : { 0.0, 0.05, 1.2 }) for (double pad : { 0.0, 0.03 })
+        {
+            const double lap = 16 * 60 / bpm;  b.bpm = bpm;  b.lead = pad;  b.seconds = lap + pad;  auto x = signals::beat (b);  x.resize (x.size() + (size_t) (tail * b.sr), 0.0f);
+            AnalysisInput in;  in.mono = x.data();  in.length = x.size();  in.sampleRate = b.sr;
+            const auto r = a.analyse (in);
+            if (std::abs (r.progression.bpm - bpm) > 0.6 || r.progression.count != 4 || ! (r.progression.seg[0].chord == b.seg[0].chord) || std::abs (r.firstDownbeat - pad) > 0.06) bad += fix (bpm, 0) + "/" + fix (tail, 2) + "/" + fix (pad, 2) + ": " + text (r.progression) + " @" + fix (r.firstDownbeat, 2) + "  ";
+        }
+        check (bad.empty(), "Un solo bucle de 4 compases, justo o con cola", bad);
+    }
     {   // recortes cortos: como lo que se ha oído a los pocos segundos de escuchar
         signals::BeatSpec b;  b.bpm = 128;  b.seg = cases[0].seg;  b.seconds = 40;  const auto x = signals::beat (b);  std::string bad;
         for (double from : { 1.0, 3.3, 6.0, 9.7 }) for (double len : { 8.0, 9.5, 12.0, 16.0, 21.0 })
@@ -116,6 +127,10 @@ void testVoicing()
     std::string all;
     for (int i = 0; i < 4; ++i) { std::array<int, 4> n {}; const int c = voicing (p.seg[(size_t) i].chord, n); all += chordName (p.seg[(size_t) i].chord, 0, true) + "="; for (int k = 0; k < c; ++k) all += noteName (n[(size_t) k], 0, true) + " "; }
     check (all == "Cm7=C3 Eb3 G3 Bb3 Abmaj7=Ab2 C3 Eb3 G3 Fm7=F2 Ab2 C3 Eb3 G7=G2 B2 D3 F3 ", "Igual que en la imagen del modo B", all);
+    std::string spelled;  std::array<StaffNote, 4> n;
+    for (int i = 0; i < 4; ++i) { const int c = staffNotes (p.seg[(size_t) i].chord, 0, true, n); for (int k = 0; k < c; ++k) spelled += n[(size_t) k].name + " "; }
+    const int c = staffNotes (C (9, Quality::dom7), 2, true, n);  for (int k = 0; k < c; ++k) spelled += n[(size_t) k].name + " ";
+    check (spelled == "C3 Eb3 G3 Bb3 Ab2 C3 Eb3 G3 F2 Ab2 C3 Eb3 G2 B2 D3 F3 A2 C#3 E3 G3 ", "Las notas de cada acorde se escriben por terceras (A7 lleva C#)", spelled);
 }
 
 void testVoice()

@@ -7,6 +7,7 @@
 | Prueba | Señal | Criterio |
 |---|---|---|
 | Acordes, KEY y BPM | 7 temas sintéticos con bombo, caja, hi-hat, bajo y melodía, 84 a 174 BPM, desafinados hasta 25 cents | BPM ±0.3 (o la mitad exacta), más del 90 % de los pulsos con el acorde correcto, tonalidad correcta |
+| Bucles exportados | un solo bucle de 4 compases a 94, 102 y 128 BPM: justo, con cola y con el relleno del MP3 | los 4 acordes, empezando en el primero |
 | Fragmentos | 20 recortes de 8 a 21 s desde puntos arbitrarios | más del 90 % correcto |
 | Afinación | voz sintética en D sobre Cm7 | el robot canta C o E♭, nunca D |
 | Altura | voz de A2 a F5 | más del 93 % de los bloques con la nota correcta |

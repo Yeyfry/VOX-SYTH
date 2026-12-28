@@ -1,4 +1,5 @@
 #include "Chords.h"
+#include <cstdlib>
 
 namespace vox
 {
@@ -31,6 +32,22 @@ std::string noteName (int midi, int root, bool minor, bool octave, bool pretty)
     auto s = pitchName (midi, useFlats (root, minor), pretty);
     if (octave) s += std::to_string (midi / 12 - 1);
     return s;
+}
+int staffNotes (const Chord& c, int root, bool minor, std::array<StaffNote, 4>& out)
+{
+    static constexpr int natural[] { 0, 2, 4, 5, 7, 9, 11 };
+    std::array<int, 4> midi {};
+    const int n = voicing (c, midi);
+    const auto first = pitchName (c.root, useFlats (root, minor), false);
+    const int letter = (first[0] - 'A' + 5) % 7, base = (midi[0] / 12 - 1) * 7 + letter;
+    for (int i = 0; i < n; ++i)
+    {
+        auto& o = out[(size_t) i];
+        o.midi = midi[(size_t) i];  o.step = base + 2 * i;
+        const int octave = o.step / 7, l = o.step % 7, accidental = o.midi - ((octave + 1) * 12 + natural[l]);
+        o.name = std::abs (accidental) > 1 ? noteName (o.midi, root, minor) : std::string (1, (char) ('A' + (l + 2) % 7)) + (accidental > 0 ? "#" : accidental < 0 ? "b" : "") + std::to_string (octave);
+    }
+    return n;
 }
 std::string chordName (const Chord& c, int root, bool minor, bool pretty)
 {

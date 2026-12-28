@@ -3,7 +3,7 @@ name: Build VOX-SYTH
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'docs/**']
+    paths-ignore: ['**.md', 'docs/**', 'preview/**', 'tools/**']
     tags: ['v*']
   pull_request:
   workflow_dispatch:        # botón "Run workflow" en la pestaña Actions

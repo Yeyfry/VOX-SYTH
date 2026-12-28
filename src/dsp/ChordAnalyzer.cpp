@@ -129,15 +129,16 @@ double estimateTempo (const Onsets& o)
     return refined;
 }
 
-double beatPhase (const Onsets& o, double period)
+double pulse (const Onsets& o, double period, double phase)
 {
-    double best = 0, score = -1;
-    for (double ph = 0; ph < period; ph += 0.25)
-    {
-        double s = 0;
-        for (double p = ph; p < (double) o.all.size(); p += period) s += interp (o.all, p) + 1.5 * interp (o.low, p);
-        if (s > score) { score = s; best = ph; }
-    }
+    double s = 0;
+    for (double p = phase; p < (double) o.all.size(); p += period) s += interp (o.all, p) + 1.5 * interp (o.low, p);
+    return s;
+}
+double beatPhase (const Onsets& o, double period, double from, double to, double& score)
+{
+    double best = from;  score = -1;
+    for (double ph = from; ph < to; ph += 0.25) if (const double s = pulse (o, period, ph); s > score) { score = s; best = ph; }
     return best;
 }
 
@@ -284,24 +285,48 @@ AnalysisResult ChordAnalyzer::analyse (const AnalysisInput& in) const
     auto tell = [&] (float v) { if (in.progress != nullptr) in.progress->store (v); };
     if (in.mono == nullptr || in.length < (size_t) (in.sampleRate * 2.0)) return out;
     tell (0.02f);
-    const auto x = resample (in.mono, in.length, in.sampleRate, rate);
+    auto x = resample (in.mono, in.length, in.sampleRate, rate);
     if (stop()) return out;
     double power = 0; for (float v : x) power += (double) v * v;
     if (power / (double) x.size() < 1e-9) return out;             // silencio
     tell (0.15f);
 
     // 1) Tempo y pulsos
-    const auto onsets = onsetEnvelope (x);
+    auto onsets = onsetEnvelope (x);
     if (stop() || onsets.all.size() < 64) return out;
     tell (0.28f);
     double bpm = in.knownBpm, first = in.firstBeat;
     const bool grid = bpm > 0;
     if (! grid) bpm = estimateTempo (onsets);
     if (bpm <= 0) return out;
+    // Un bucle exportado (4, 8, 16 compases justos) empieza en el primer golpe y se repite: se analiza dando dos vueltas
+    bool loopFile = false, fromStart = false;
+    double opening = 0;  const size_t few = std::min (x.size(), (size_t) (0.12 * rate));  for (size_t i = 0; i < few; ++i) opening += (double) x[i] * x[i];
+    const bool sounds = opening / (double) few > 0.05 * power / (double) x.size();
+    if (const double length = (double) x.size() / rate; ! grid && sounds && length < 60)
+        for (const double b : { std::round (bpm), bpm })
+        {
+            const double bars = std::round (length * b / 240.0), exact = bars * 240.0 / b;
+            if (bars < 2 || ((int) bars % 4 != 0 && bars != 2) || std::abs (length - exact) > 0.08) continue;
+            loopFile = true;  bpm = b;
+            const auto lap = (size_t) std::llround (exact * rate);
+            x.resize (lap, 0.0f);  x.resize (lap * 2);  std::copy_n (x.begin(), lap, x.begin() + (std::ptrdiff_t) lap);
+            onsets = onsetEnvelope (x);
+            break;
+        }
     const double beat = 60.0 / bpm, duration = (double) x.size() / rate;
-    if (! grid) first = (beatPhase (onsets, beat * onsets.fps) / onsets.fps) + 512.0 / rate;
+    if (! grid)
+    {
+        const double period = beat * onsets.fps, lead = 512.0 / rate * onsets.fps;       // el centro de la ventana va medio marco por delante
+        double top = 0, start = 0;
+        const double anywhere = beatPhase (onsets, period, 0, period, top), atStart = beatPhase (onsets, period, period - lead, period - lead + 0.06 * onsets.fps, start);
+        loopFile = loopFile && start > 0.6 * top * (1.0 - 1.0 / std::max (2.0, duration / beat));
+        // Aunque no sea un bucle justo (cola de reverb), un archivo que arranca sonando casi siempre arranca en el primer pulso
+        fromStart = loopFile || (start > 0.78 * top && sounds);
+        first = ((fromStart ? atStart - period : anywhere) + lead) / onsets.fps;
+    }
     first = std::fmod (first, beat * (grid ? 4 : 1));
-    if (! grid && first - beat > -0.09) first -= beat;            // un tema que arranca justo en el primer golpe no pierde ese pulso
+    if (! grid && ! fromStart && first - beat > -0.09) first -= beat;            // un tema que arranca justo en el primer golpe no pierde ese pulso
     tell (0.34f);
 
     // 2) Chroma por pulso
@@ -323,7 +348,7 @@ AnalysisResult ChordAnalyzer::analyse (const AnalysisInput& in) const
         normalise (cb[(size_t) i]);  normalise (bb[(size_t) i]);
     }
     };
-    if (! grid)
+    if (! grid && ! fromStart)
     {   // Con el bombo en cada corchea (150-180 BPM leídos a la mitad) el pulso puede caer a contratiempo: gana la fase con pulsos de un solo acorde
         auto purity = [&] { perBeat(); float t = 0; for (int i = 0; i < beats; ++i) { float m = 0; for (int s = 0; s < kStates; ++s) m = std::max (m, chordScore (s, cb[(size_t) i], bb[(size_t) i])); t += m; } return t / (float) beats; };
         const double was = first;  const int count = beats;
@@ -371,7 +396,7 @@ AnalysisResult ChordAnalyzer::analyse (const AnalysisInput& in) const
         for (int i = 0; i < beats; ++i) kick[(size_t) (i % 4)] += interp (onsets.low, (first + i * beat - 512.0 / rate) * onsets.fps);
         const float kt = kick[0] + kick[1] + kick[2] + kick[3] + 1e-6f;
         float best = -1e9f;
-        for (int b = 0; b < 4; ++b) if (const float s = viterbi (b) + 0.6f * kick[(size_t) b] / kt; s > best) { best = s; downbeat = b; }
+        for (int b = 0; b < 4; ++b) if (const float s = viterbi (b) + 0.6f * kick[(size_t) b] / kt + (b != 0 ? 0.0f : loopFile ? 0.6f : fromStart ? 0.2f : 0.0f); s > best) { best = s; downbeat = b; }
     }
     for (int pass = 0; pass < 2; ++pass)
     {

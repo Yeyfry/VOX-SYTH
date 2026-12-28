@@ -2,3 +2,4 @@ build*/
 *.vst3
 *.pkg
 .DS_Store
+preview/dist/

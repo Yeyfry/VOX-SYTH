@@ -50,6 +50,10 @@ cmake --build build --config Release --target VOX-SYTH
 
 El VST3 SDK se descarga solo. El resultado queda en `build/VST3/Release/VOX-SYTH.vst3`.
 
+## Versión para el navegador
+
+`tools/build_preview.sh` compila este mismo motor a WebAssembly y arma en `preview/dist` una página para probarlo sin DAW.
+
 ## Documentación
 
 - [Arquitectura y decisiones](docs/ARQUITECTURA.md): módulos, hilos, latencia

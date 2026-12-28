@@ -68,6 +68,9 @@ struct Progression
 int voicing (const Chord&, std::array<int, 4>& notes) noexcept;
 std::string chordName (const Chord&, int keyRoot, bool keyMinor, bool prettyFlat = false);
 std::string noteName (int midi, int keyRoot, bool keyMinor, bool withOctave = true, bool prettyFlat = false);
+/** Nota de un acorde en el pentagrama: cada una sube una tercera de letra (en A7 la tercera es C#, no Db). step: C3 = 21. */
+struct StaffNote { int midi = 0, step = 0; std::string name; };
+int staffNotes (const Chord&, int keyRoot, bool keyMinor, std::array<StaffNote, 4>&);
 std::string keyName (int root, bool minor);
 /** Cm7 - Abmaj7 - Fm7 - G7 en Cm a 128: el punto de partida, antes de analizar nada. */
 Progression defaultProgression() noexcept;

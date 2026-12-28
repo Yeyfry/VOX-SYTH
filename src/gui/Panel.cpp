@@ -29,15 +29,6 @@ void roundLine (CDrawContext& c, double l, double t, double r, double b, double 
 void disc (CDrawContext& c, double x, double y, double r, CColor k) { c.setFillColor (k); c.drawEllipse (CRect (x - r, y - r, x + r, y + r), kDrawFilled); }
 
 std::string upper (std::string s) { for (auto& ch : s) ch = (char) std::toupper ((unsigned char) ch); return s; }
-/** Altura en el pentagrama de una nota, según cómo se escribe: C3 = 21. */
-int staffStep (int midi, int key, bool minor)
-{
-    const auto n = noteName (midi, key, minor, true);
-    static constexpr int step[] { 5, 6, 0, 1, 2, 3, 4 };                       // A B C D E F G
-    int octave = midi / 12 - 1;
-    if (const auto d = n.find_first_of ("-0123456789"); d != std::string::npos) octave = std::atoi (n.c_str() + d);
-    return octave * 7 + step[std::clamp (n[0] - 'A', 0, 6)];
-}
 class Drop : public DropTargetAdapter, public NonAtomicReferenceCounted
 {
 public:
@@ -352,14 +343,14 @@ void Panel::drawRoll (Ctx& c)
     for (int i = 0; i < 4; ++i) for (int q = 1; q < 4; ++q) fill (c, x[i] + q * 56.25 - 0.4, H1, x[i] + q * 56.25 + 0.4, B, line);
 
     // Una fila por nota del pentagrama; si la página no cabe, se aprieta
-    std::array<std::array<int, 4>, 4> notes {}, step {};  std::array<int, 4> count {};
+    std::array<std::array<StaffNote, 4>, 4> notes;  std::array<int, 4> count {};
     int low = 99, high = -99;
     for (int i = 0; i < 4 && page() * 4 + i < p.count; ++i)
     {
-        count[(size_t) i] = voicing (p.seg[(size_t) (page() * 4 + i)].chord, notes[(size_t) i]);
-        for (int k = 0; k < count[(size_t) i]; ++k) { const int s = staffStep (notes[(size_t) i][(size_t) k], p.keyRoot, p.keyMinor); step[(size_t) i][(size_t) k] = s; low = std::min (low, s); high = std::max (high, s); }
+        count[(size_t) i] = staffNotes (p.seg[(size_t) (page() * 4 + i)].chord, p.keyRoot, p.keyMinor, notes[(size_t) i]);
+        for (int k = 0; k < count[(size_t) i]; ++k) { const int s = notes[(size_t) i][(size_t) k].step; low = std::min (low, s); high = std::max (high, s); }
     }
-    const int c3 = staffStep (48, 0, false);
+    constexpr int c3 = 21;
     double pitch = 9, origin = 327;                                             // C3 en y = 327, como en la imagen
     if (high > low && (origin - (high - c3) * pitch < 270 || origin + (c3 - low) * pitch > 367)) { pitch = std::min (9.0, 94.0 / (high - low)); origin = 366 - (c3 - low) * pitch; }
     for (int i = 0; i < 4; ++i)
@@ -371,9 +362,8 @@ void Panel::drawRoll (Ctx& c)
         letters.draw (c, chordName (p.seg[(size_t) k].chord, p.keyRoot, p.keyMinor), (x[i] + x[i + 1]) / 2, 244.5, 21, Letters::regular, on ? pale : CColor (222, 226, 232), Letters::centre);
         for (int n = 0; n < count[(size_t) i]; ++n)
         {
-            const double y = origin - (step[(size_t) i][(size_t) n] - c3) * pitch, half = std::min (3.6, pitch * 0.40);
-            const auto name = noteName (notes[(size_t) i][(size_t) n], p.keyRoot, p.keyMinor);
-            const double w = letters.draw (c, name, x[i] + 5.5, y, std::min (14.0, pitch * 1.56), Letters::regular, CColor (204, 210, 218));
+            const double y = origin - (notes[(size_t) i][(size_t) n].step - c3) * pitch, half = std::min (3.6, pitch * 0.40);
+            const double w = letters.draw (c, notes[(size_t) i][(size_t) n].name, x[i] + 5.5, y, std::min (14.0, pitch * 1.56), Letters::regular, CColor (204, 210, 218));
             const double l = x[i] + 5.5 + w + 6, r = x[i + 1] - 3.5;
             const bool strong = n == 0 || n == 2;                               // fundamental y quinta, más brillantes
             if (strong) for (int g = 3; g >= 1; --g) roundFill (c, l - g * 1.3, y - half - g * 1.3, r + g * 1.3, y + half + g * 1.3, half + g, alpha (CColor (240, 50, 120), on ? 0.17 : 0.09));
