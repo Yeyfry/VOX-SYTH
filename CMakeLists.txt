@@ -129,3 +129,7 @@ endif()
 add_executable (vox_panel tests/panel.cpp "${sdk_root}/public.sdk/source/common/memorystream.cpp" ${plugin_sources})
 target_link_libraries (vox_panel PRIVATE vox_window sdk_hosting vox_dsp vox_flags)
 target_compile_definitions (vox_panel PRIVATE VOX_VERSION="${VOX_VERSION}")
+
+# El validator de Steinberg vive en una subcarpeta del SDK; Visual Studio solo encuentra por nombre los objetivos de la raíz
+add_custom_target (vox_validator)
+add_dependencies (vox_validator validator)

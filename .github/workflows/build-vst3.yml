@@ -68,7 +68,7 @@ jobs:
       - name: Configurar
         run: cmake -S . -B build ${{ matrix.generator }} "-DVST3_SDK_DIR=$PWD/vst3sdk"
       - name: Compilar
-        run: cmake --build build --config Release --parallel 4 --target VOX-SYTH vox_tests vox_panel validator
+        run: cmake --build build --config Release --parallel 4 --target VOX-SYTH vox_tests vox_panel vox_validator
 
       - name: Pruebas de audio y acordes
         run: $(find build -type f \( -name vox_tests -o -name vox_tests.exe \) | head -1) .
@@ -153,7 +153,7 @@ jobs:
       - name: Compilar
         run: |
           set -o pipefail
-          cmake --build build --config Release --parallel 4 --target VOX-SYTH vox_tests vox_panel validator -- -quiet
+          cmake --build build --config Release --parallel 4 --target VOX-SYTH vox_tests vox_panel vox_validator -- -quiet
       - name: Pruebas de audio y acordes
         run: $(find build -type f -name vox_tests -perm +111 | head -1) .
       - name: Pruebas del plugin y capturas
