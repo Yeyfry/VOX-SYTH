@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>VOX-SYTH</title>
+    <organization>com.theheadquarters</organization>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="done.html" mime-type="text/html"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64" rootVolumeOnly="true"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check><allowed-os-versions><os-version min="10.15"/></allowed-os-versions></volume-check>
+    <choices-outline>
+        <line choice="vst3"/>
+    </choices-outline>
+    <choice id="vst3" title="VST3" description="FL Studio, Ableton Live, Cubase, Studio One, Reaper."><pkg-ref id="com.theheadquarters.voxsyth.vst3"/></choice>
+    <pkg-ref id="com.theheadquarters.voxsyth.vst3" version="@VER@">vst3.pkg</pkg-ref>
+</installer-gui-script>

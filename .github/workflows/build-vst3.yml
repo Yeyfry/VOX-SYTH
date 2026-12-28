@@ -1,0 +1,206 @@
+name: Build VOX-SYTH
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:        # botón "Run workflow" en la pestaña Actions
+    inputs:
+      mac_runner:
+        description: Equipo para macOS (cambia de opción si uno se queda en cola)
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-26-intel, macos-15, macos-latest]
+      only_mac:
+        description: Compilar solo macOS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.mac_runner || 'push' }}
+  cancel-in-progress: true
+
+env:
+  SDK_TAG: v3.8.1_build_84
+  OUT: build/VST3/Release
+  PLUGINVAL: https://github.com/Tracktion/pluginval/releases/download/v1.0.4
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    if: ${{ !inputs.only_mac }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false                 # un sistema que falle no detiene a los demás
+      matrix:
+        include:
+          - { name: Windows, os: windows-2022, generator: -G "Visual Studio 17 2022" -A x64 }
+          - { name: Linux,   os: ubuntu-24.04, generator: -G Ninja -DCMAKE_BUILD_TYPE=Release }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Librerías de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq ninja-build xvfb libx11-dev libx11-xcb-dev libxcb-util-dev libxcb-cursor-dev libxcb-keysyms1-dev libxcb-xkb-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libcairo2-dev libpango1.0-dev libfreetype-dev libwayland-dev wayland-protocols libexpat1-dev
+
+      # El SDK oficial se descarga una vez y queda en caché hasta que cambie SDK_TAG
+      - name: Caché del VST3 SDK
+        id: sdk
+        uses: actions/cache@v4
+        with:
+          path: vst3sdk
+          key: vst3sdk-${{ runner.os }}-${{ env.SDK_TAG }}
+      - name: Descargar VST3 SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: git clone --quiet --depth 1 --branch "$SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git
+
+      - name: Configurar
+        run: cmake -S . -B build ${{ matrix.generator }} "-DVST3_SDK_DIR=$PWD/vst3sdk"
+      - name: Compilar
+        run: cmake --build build --config Release --parallel 4 --target VOX-SYTH vox_tests vox_panel validator
+
+      - name: Pruebas de audio y acordes
+        run: $(find build -type f \( -name vox_tests -o -name vox_tests.exe \) | head -1) .
+      - name: Pruebas del plugin y capturas
+        run: mkdir -p capturas && $(find build -type f \( -name vox_panel -o -name vox_panel.exe \) | head -1) capturas
+      - name: Validator oficial de Steinberg
+        run: $(find build -type f \( -name validator -o -name validator.exe \) | head -1) "$OUT/VOX-SYTH.vst3"
+      - name: Validar con pluginval (nivel 10)
+        run: |
+          curl -fsSL --retry 3 -o pluginval.zip "$PLUGINVAL/pluginval_${{ matrix.name }}.zip"
+          7z x -y pluginval.zip > /dev/null
+          if [ "$RUNNER_OS" = Linux ]; then chmod +x pluginval; RUN="xvfb-run -a ./pluginval"; else RUN=./pluginval.exe; fi
+          $RUN --strictness-level 10 --timeout-ms 300000 --validate-in-process --validate "$PWD/$OUT/VOX-SYTH.vst3"
+
+      - name: Crear instalador .exe
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          $ver = (Get-Content VERSION -Raw).Trim()
+          & $iscc "/DAppVersion=$ver" "/DBuildDir=$PWD\$($env:OUT -replace '/','\')" installer\VoxSyth.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló" }
+
+      - name: Probar instalador (instala, actualiza, carga y desinstala)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = "$PWD\dist-installer\VOX-SYTH-Instalador-Windows.exe"
+          $vst3  = "$env:CommonProgramFiles\VST3\VOX-SYTH.vst3"
+          foreach ($pass in 1, 2) {
+            $p = Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { Get-Content setup.log; throw "El instalador devolvió $($p.ExitCode)" }
+          }
+          $dll = "$vst3\Contents\x86_64-win\VOX-SYTH.vst3"
+          if ((Get-FileHash $dll).Hash -ne (Get-FileHash "$env:OUT\VOX-SYTH.vst3\Contents\x86_64-win\VOX-SYTH.vst3").Hash) { throw "El archivo instalado no coincide" }
+          $p = Start-Process .\pluginval.exe "--strictness-level 5 --validate-in-process --validate `"$vst3`"" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "pluginval rechazó el plugin instalado" }
+          $un = Get-ChildItem "$env:ProgramFiles\VOX-SYTH\unins*.exe" | Select-Object -First 1
+          Start-Process $un.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait
+          Start-Sleep 5
+          if (Test-Path $vst3) { throw "La desinstalación dejó archivos" }
+          Write-Host "Instalar, actualizar, cargar y desinstalar: correcto"
+
+      - name: Empaquetar Linux
+        if: runner.os == 'Linux'
+        run: mkdir -p dist-installer && tar -C "$OUT" -czf dist-installer/VOX-SYTH-Linux.tar.gz VOX-SYTH.vst3
+
+      - name: Subir instalador
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-installer/${{ runner.os == 'Windows' && 'VOX-SYTH-Instalador-Windows.exe' || 'VOX-SYTH-Linux.tar.gz' }}
+          archive: false               # se descarga el archivo directo, sin .zip
+          if-no-files-found: error
+      - name: Subir capturas
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas-${{ matrix.name }}
+          path: capturas/*.png
+      - name: Captura en el registro
+        if: runner.os == 'Windows' && github.event_name == 'push'
+        run: for f in a b; do echo "@@$f"; base64 -w 4000 "capturas/$f.jpg"; done; echo "@@fin"
+
+  macos:
+    name: macOS
+    runs-on: ${{ inputs.mac_runner || 'macos-15-intel' }}      # siempre genera binario universal
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Caché del VST3 SDK
+        id: sdk
+        uses: actions/cache@v4
+        with:
+          path: vst3sdk
+          key: vst3sdk-${{ runner.os }}-${{ env.SDK_TAG }}
+      - name: Descargar VST3 SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: git clone --quiet --depth 1 --branch "$SDK_TAG" --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git
+
+      - name: Configurar
+        run: cmake -S . -B build -G Xcode "-DVST3_SDK_DIR=$PWD/vst3sdk" -DSMTG_DISABLE_CODE_SIGNING=ON
+      - name: Compilar
+        run: |
+          set -o pipefail
+          cmake --build build --config Release --parallel 4 --target VOX-SYTH vox_tests vox_panel validator -- -quiet
+      - name: Pruebas de audio y acordes
+        run: $(find build -type f -name vox_tests -perm +111 | head -1) .
+      - name: Pruebas del plugin y capturas
+        run: mkdir -p capturas && $(find build -type f -name vox_panel -perm +111 | head -1) capturas
+
+      - name: Firma local y arquitecturas
+        run: |
+          codesign --force --deep --sign - "$OUT/VOX-SYTH.vst3"
+          codesign --verify --deep --strict "$OUT/VOX-SYTH.vst3"
+          archs=$(lipo -archs "$OUT/VOX-SYTH.vst3/Contents/MacOS/VOX-SYTH"); echo "$archs"
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
+      - name: Validator oficial de Steinberg
+        run: $(find build -type f -name validator -perm +111 | head -1) "$OUT/VOX-SYTH.vst3"
+      - name: Validar con pluginval (nivel 10)
+        run: |
+          curl -fsSL --retry 3 -o pluginval.zip "$PLUGINVAL/pluginval_macOS.zip"
+          ditto -x -k pluginval.zip .
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 300000 --validate-in-process --validate "$PWD/$OUT/VOX-SYTH.vst3"
+
+      - name: Crear y probar instalador .pkg
+        run: |
+          installer/build-pkg.sh "$OUT" "$(cat VERSION)" dist-installer/VOX-SYTH-Instalador-macOS.pkg
+          sudo installer -pkg dist-installer/VOX-SYTH-Instalador-macOS.pkg -target /
+          codesign --verify --deep --strict "/Library/Audio/Plug-Ins/VST3/VOX-SYTH.vst3"
+      - name: Subir instalador .pkg
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist-installer/VOX-SYTH-Instalador-macOS.pkg
+          archive: false
+          if-no-files-found: error
+      - name: Subir capturas
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas-macOS
+          path: capturas/*.png
+
+  # Al subir una etiqueta (v1.0.0) crea además una Release permanente con los instaladores
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: in
+      - run: gh release create "$GITHUB_REF_NAME" $(find in -type f \( -name '*.exe' -o -name '*.pkg' -o -name '*.tar.gz' \)) --repo "$GITHUB_REPOSITORY" --title "VOX-SYTH $GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
