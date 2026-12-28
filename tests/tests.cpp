@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <new>
 
@@ -234,7 +235,13 @@ void testJob (const std::string& dir)
     const auto x = signals::beat (b);
     // WAV de 16 bits con tildes y espacios en el nombre
     const std::string path = dir + "/vox beat ñandú.wav";
-    if (FILE* f = std::fopen (path.c_str(), "wb"))
+    const std::filesystem::path real (std::u8string (path.begin(), path.end()));       // en Windows, el nombre UTF-8 pasa a UTF-16
+   #if defined(_WIN32)
+    FILE* f = _wfopen (real.c_str(), L"wb");
+   #else
+    FILE* f = std::fopen (real.c_str(), "wb");
+   #endif
+    if (f != nullptr)
     {
         const uint32_t n = (uint32_t) x.size() * 2, sr = 44100, bytes = sr * 2, riff = 36 + n, sz = 16;  const uint16_t one = 1, two = 2, sixteen = 16;
         std::fwrite ("RIFF", 1, 4, f); std::fwrite (&riff, 4, 1, f); std::fwrite ("WAVEfmt ", 1, 8, f); std::fwrite (&sz, 4, 1, f); std::fwrite (&one, 2, 1, f); std::fwrite (&one, 2, 1, f); std::fwrite (&sr, 4, 1, f); std::fwrite (&bytes, 4, 1, f); std::fwrite (&two, 2, 1, f); std::fwrite (&sixteen, 2, 1, f); std::fwrite ("data", 1, 4, f); std::fwrite (&n, 4, 1, f);
@@ -291,7 +298,7 @@ void testJob (const std::string& dir)
         for (double beat = from + 0.5; beat < from + 11; beat += 1) { const int k = got.at (beat - got.anchor); ++all; ok += k >= 0 && got.seg[(size_t) k].chord == b.seg[(size_t) ((int) (beat / 4) % 4)].chord; }
         check (count > 0 && from >= 28 && ok == all, "Un salto del transporte reinicia la escucha", text (got) + ", " + fix (100.0 * ok / all, 0) + " %");
     }
-    std::remove (path.c_str());
+    std::filesystem::remove (real);
 }
 
 void writeWav (const std::string& path, const Stereo& s, uint32_t sr)
