@@ -134,14 +134,11 @@ void Panel::ensureSkin (double pixels)
     for (int m = 0; m < 2; ++m)
     {
         background[m] = skin->render (m == 0 ? Skin::bgA : Skin::bgB, 0, 0, 1, 1, (int) std::lround (v.getWidth() * pixels), (int) std::lround (v.getHeight() * pixels), pixels);
-        // El selector se recorta en píxeles enteros para que caiga exactamente sobre el fondo
-        const int l = (int) std::floor ((modeX (m == 1) - 52) * kx), t = (int) std::floor ((modeY - 52) * ky), n = (int) std::ceil (104 * kx), h = (int) std::ceil (104 * ky);
+        // El selector se recorta en píxeles enteros y se dibuja sin escalar: cae exactamente sobre el fondo en todos los sistemas
+        const int l = (int) std::ceil ((modeX (m == 1) - 51) * kx), t = (int) std::ceil ((modeY - 51) * ky), w = (int) std::floor (102 * kx), h = (int) std::floor (102 * ky);
         const double fx = l / kx - (modeX (m == 1) - 52), fy = t / ky - (modeY - 52);
-        for (int i = 0; i < 3; ++i)
-        {
-            const double x = std::max (0.0, fx + 1.0), y = std::max (0.0, fy + 1.0), w = std::min (102.0, n / kx - 1), hh = std::min (102.0, h / ky - 1);
-            selector[m][i] = skin->render (m == 0 ? Skin::modeA : Skin::modeB, (i * 104 + x) / 312, y / 104, w / 312, hh / 104, (int) std::lround (w * kx), (int) std::lround (hh * ky), pixels);
-        }
+        selectorAt[m] = CRect (CPoint (v.left + l / pixels, v.top + t / pixels), CPoint (w / pixels, h / pixels));
+        for (int i = 0; i < 3; ++i) selector[m][i] = skin->render (m == 0 ? Skin::modeA : Skin::modeB, (i * 104 + fx) / 312, fy / 104, w / kx / 312, h / ky / 104, w, h, pixels);
     }
 }
 void Panel::draw (CDrawContext* c) { drawRect (c, getViewSize()); }
@@ -154,6 +151,7 @@ void Panel::drawRect (CDrawContext* ctx, const CRect& update)
     ctx->setDrawMode (kAntiAliasing | kNonIntegralMode);
     ctx->setLineStyle (CLineStyle (CLineStyle::kLineCapRound, CLineStyle::kLineJoinRound));
     if (background[b]) ctx->drawBitmap (background[b], v);
+    if (auto& s = selector[b][std::clamp ((int) spec (kMode).toPlain (shown[kMode]), 0, 2)]) ctx->drawBitmap (s, selectorAt[b]);
     CGraphicsTransform tr;  tr.scale (v.getWidth() / W, v.getHeight() / H).translate (v.left, v.top);
     CDrawContext::Transform scaled (*ctx, tr);
     if (update.bottom > fromPanel (0, 440, 1, 1).top) drawControls (*ctx);
@@ -200,21 +198,11 @@ void Panel::drawMeter (Ctx& c, double x, float value, float peak)
 void Panel::drawControls (Ctx& c)
 {
     const bool b = viewB();
-    const auto& v = getViewSize();
     const CColor mark = b ? CColor (255, 178, 208) : CColor (246, 246, 248);
 
     if (hot.kind == Kind::analyze || held.kind == Kind::analyze) roundFill (c, 563, 455, 781, 491, 6, held.kind == Kind::analyze ? alpha (kBlackCColor, 0.16) : alpha (white, b ? 0.10 : 0.28));
 
     const int mode = std::clamp ((int) spec (kMode).toPlain (shown[kMode]), 0, 2);
-    if (auto& s = selector[b ? 1 : 0][mode])
-    {
-        // misma cuenta que en ensureSkin, en puntos de la ventana
-        const double kx = v.getWidth() / W * pixelScale, ky = v.getHeight() / H * pixelScale;
-        const int l = (int) std::floor ((modeX (b) - 52) * kx), t = (int) std::floor ((modeY - 52) * ky);
-        const double fx = l / kx - (modeX (b) - 52), fy = t / ky - (modeY - 52);
-        const double x = modeX (b) - 52 + std::max (0.0, fx + 1.0), y = modeY - 52 + std::max (0.0, fy + 1.0);
-        c.drawBitmap (s, CRect (CPoint (x, y), CPoint (s->getWidth() * W / v.getWidth(), s->getHeight() * H / v.getHeight())));
-    }
     pointer (c, modeX (b), modeY, modeAngle[mode], 13, 38, 5, mark, b);
 
     for (const auto& d : dials) pointer (c, d.x, d.y, -150 + 300 * shown[(size_t) d.id], d.p0, d.p1, d.w, mark, b);

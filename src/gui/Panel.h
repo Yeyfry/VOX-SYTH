@@ -69,7 +69,7 @@ private:
     Plugin& plugin;  Host host;
     std::shared_ptr<const Skin> skin;
     Letters letters;
-    VSTGUI::SharedPointer<VSTGUI::CBitmap> background[2], selector[2][3];
+    VSTGUI::SharedPointer<VSTGUI::CBitmap> background[2], selector[2][3];  VSTGUI::CRect selectorAt[2];
     double pixelScale = 0;  VSTGUI::CPoint builtFor;
     Scope scope;
     Plugin::Harmony harmony;
