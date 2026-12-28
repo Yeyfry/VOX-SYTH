@@ -21,7 +21,8 @@ static std::string pitchName (int pc, bool flats, bool pretty)
 {
     static const char* sharp[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
     static const char* flat[]  { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
-    std::string s = (flats ? flat : sharp)[((pc % 12) + 12) % 12];
+    const char* const* names = flats ? flat : sharp;
+    std::string s = names[((pc % 12) + 12) % 12];
     if (pretty && s.size() == 2 && s[1] == 'b') s = s.substr (0, 1) + "\xE2\x99\xAD";
     return s;
 }

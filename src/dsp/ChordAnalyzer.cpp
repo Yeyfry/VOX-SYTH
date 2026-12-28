@@ -243,7 +243,8 @@ float chordScore (int s, const Chroma& c, const Chroma& b) noexcept
 bool diatonic (const Chord& c, int root, bool minor) noexcept
 {
     static constexpr bool majorScale[] { 1,0,1,0,1,1,0,1,0,1,0,1 }, minorScale[] { 1,0,1,1,0,1,0,1,1,0,1,1 };   // menor natural + sensible
-    for (int i : c.intervals()) if (i >= 0 && ! (minor ? minorScale : majorScale)[((c.root + i - root) % 12 + 12) % 12]) return false;
+    const bool* scale = minor ? minorScale : majorScale;
+    for (int i : c.intervals()) if (i >= 0 && ! scale[((c.root + i - root) % 12 + 12) % 12]) return false;
     return true;
 }
 } // namespace

@@ -16,6 +16,7 @@
 #include <thread>
 #if defined(_WIN32)
  #include <windows.h>
+ #include <objbase.h>
 #elif defined(__APPLE__)
  #include <CoreFoundation/CoreFoundation.h>
 #else
