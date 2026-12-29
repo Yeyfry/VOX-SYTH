@@ -105,18 +105,20 @@ foreach (pair "bg_a|bg_a.jpg" "bg_b|bg_b.jpg" "mode_a|mode_a.jpg" "mode_b|mode_b
         COMMAND ${CMAKE_COMMAND} "-DIN=${CMAKE_CURRENT_SOURCE_DIR}/resources/${file}" "-DOUT=${out}" "-DNAME=${name}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake")
     list (APPEND assets "${out}")
 endforeach()
+# Biblioteca propia: Xcode no admite que dos objetivos compartan archivos generados
+add_library (vox_assets STATIC ${assets})
 
 # ---------------------------------------------------------------- Plugin
 set (plugin_sources
     src/plugin/Plugin.cpp src/plugin/Plugin.h src/plugin/Params.cpp src/plugin/Params.h src/plugin/factory.cpp src/plugin/version.h
     src/gui/Editor.cpp src/gui/Editor.h src/gui/Panel.cpp src/gui/Panel.h src/gui/Skin.cpp src/gui/Skin.h src/gui/Scope.h
-    "${sdk_root}/public.sdk/source/vst/vstsinglecomponenteffect.cpp" ${assets})
+    "${sdk_root}/public.sdk/source/vst/vstsinglecomponenteffect.cpp")
 
 list (APPEND CMAKE_MODULE_PATH "${sdk_root}/cmake/modules")
 include (SMTG_VST3_SDK)
 set (public_sdk_SOURCE_DIR "${sdk_root}/public.sdk")          # de aquí toma el SDK el punto de entrada de cada sistema
 smtg_add_vst3plugin (VOX-SYTH ${plugin_sources})
-target_link_libraries (VOX-SYTH PRIVATE vox_window vox_dsp vox_flags)
+target_link_libraries (VOX-SYTH PRIVATE vox_window vox_assets vox_dsp vox_flags)
 target_compile_definitions (VOX-SYTH PRIVATE VOX_VERSION="${VOX_VERSION}")
 if (SMTG_MAC)
     smtg_target_set_bundle (VOX-SYTH BUNDLE_IDENTIFIER "com.theheadquarters.voxsyth" COMPANY_NAME "THE HEADQUARTERS")
@@ -127,7 +129,7 @@ endif()
 
 # ---------------------------------------------------------------- Pruebas del plugin entero y capturas de la interfaz
 add_executable (vox_panel tests/panel.cpp "${sdk_root}/public.sdk/source/common/memorystream.cpp" ${plugin_sources})
-target_link_libraries (vox_panel PRIVATE vox_window sdk_hosting vox_dsp vox_flags)
+target_link_libraries (vox_panel PRIVATE vox_window sdk_hosting vox_assets vox_dsp vox_flags)
 target_compile_definitions (vox_panel PRIVATE VOX_VERSION="${VOX_VERSION}")
 
 # El validator de Steinberg vive en una subcarpeta del SDK; Visual Studio solo encuentra por nombre los objetivos de la raíz
